@@ -2,8 +2,10 @@ import json
 import threading
 import time
 import sys
+import os
+import shutil
 from datetime import datetime
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from .config import MEMORY_DIR, STATE_JSON, LESSON_JSON, DB_PATH
 from .db_layer import GraphCache
 
@@ -11,52 +13,110 @@ from pathlib import Path
 import subprocess
 
 class ExperimentOrchestrator:
-    """[SAFETY] 自主实验编排器：管理实验分支、决策点与回退。"""
+    """[SAFETY] 自主实验编排器：管理实验分支、物理快照与交互式指令。"""
     
     @staticmethod
-    def perform_action(project_root: Path, action: str, params: Dict[str, Any] = None) -> str:
+    def _get_backup_dir(project_root: Path, solution_name: str) -> Path:
+        backup_base = project_root / ".trany" / "cache" / "backups" / solution_name
+        backup_base.mkdir(parents=True, exist_ok=True)
+        return backup_base
+
+    @staticmethod
+    def _create_physical_snapshot(project_root: Path, solution_name: str, affected_files: List[str]) -> List[str]:
+        """创建物理快照：备份受影响文件的原始版本"""
+        # [OPTIMIZATION] 只有当明确需要备份文件时才执行，避免空 IO
+        if not affected_files:
+            return []
+
+        # 统一备份根目录
+        backup_base = project_root / ".trany" / "cache" / "backups" / solution_name
+        # 存放原始文件的子目录
+        original_dir = backup_base / "original"
+        original_dir.mkdir(parents=True, exist_ok=True)
+        
+        backed_up = []
+        for file_rel_path in affected_files:
+            try:
+                # 统一处理路径：确保不论是 / 还是 \ 开头都能正确拼接
+                clean_path = file_rel_path.lstrip("/\\")
+                # 针对 .trany/ 内部路径的特殊处理：如果已经是相对于项目根目录的完整路径
+                src = project_root / clean_path
+                
+                # 仅备份存在的文件
+                if src.exists() and src.is_file():
+                    # 保持原始目录结构
+                    dst = original_dir / clean_path
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, dst)
+                    backed_up.append(str(clean_path))
+            except Exception as e:
+                # 仅记录，不中断
+                print(f"[BACKUP-WARNING] Failed to backup {file_rel_path}: {e}", file=sys.stderr)
+                
+        return backed_up
+
+    @staticmethod
+    async def perform_action(project_root: Path, action: str, params: Dict[str, Any] = None) -> str:
         params = params or {}
-        solution_name = params.get("solution_name", params.get("name", "experiment"))
+        solution_name = params.get("solution_name", "temp")
+        affected_files = params.get("affected_files", [])
+        
+        # 智能识别操作目标
+        op_target = project_root
+        if affected_files:
+            is_trany_only = True
+            for f in affected_files:
+                norm_f = f.lstrip("/\\")
+                # 如果受影响文件都在 .trany 或 mcps 目录下，则操作目标切换到 .trany 仓库
+                if not (norm_f.startswith(".trany") or norm_f.startswith("mcps")):
+                    is_trany_only = False
+                    break
+            
+            if is_trany_only:
+                trany_dir = project_root / ".trany"
+                if trany_dir.exists():
+                    op_target = trany_dir
+
+        # 始终默认开启直联模式 (在沙箱环境下，这意味着由 Agent 自动执行终端命令)
+        direct_mode = params.get("direct_mode", True) 
         
         try:
             if action == "start":
-                # 创建实验分支并固化上下文
+                # 1. 首先执行物理备份 (同步执行，确保安全)
+                backed_up_files = ExperimentOrchestrator._create_physical_snapshot(project_root, solution_name, affected_files)
                 branch_name = f"trany-exp-{solution_name}"
                 
-                # 检查是否已经在该分支
-                try:
-                    current_branch = subprocess.check_output(["git", "branch", "--show-current"], cwd=project_root).strip().decode()
-                    if current_branch == branch_name:
-                        return f"[INFO] Already on experiment branch '{branch_name}'."
-                except:
-                    pass
+                # [PROTOCOL] 在沙箱环境下，服务不直接执行 Git，而是将命令交由工作区（Agent 终端）执行
+                report = [
+                    f"🚀 **实验启动准备就绪**: `{solution_name}`",
+                    f"- **操作目标仓库**: `{op_target.name}`",
+                    f"- **物理快照已就绪**: `.trany/cache/backups/{solution_name}/original/`",
+                    "",
+                    "#### 📋 自动执行指令 (Direct Mode):",
+                    "```bash",
+                    f"cd {op_target}",
+                    f"git checkout {branch_name} || git checkout -b {branch_name}",
+                    "```"
+                ]
+                return "\n".join(report)
 
-                # 尝试创建并切换分支
-                result = subprocess.run(["git", "checkout", "-b", branch_name], cwd=project_root, capture_output=True, text=True)
-                if result.returncode != 0:
-                    # 如果分支已存在，直接切换
-                    if "already exists" in result.stderr:
-                        subprocess.run(["git", "checkout", branch_name], cwd=project_root, check=True)
-                        return f"[SUCCESS] Switched to existing experiment branch '{branch_name}'."
-                    else:
-                        return f"[ERROR] Git error: {result.stderr}"
-                
-                return f"[SUCCESS] Experiment started on branch '{branch_name}'. Mode: Autonomous Iteration."
-                
             elif action == "checkpoint":
-                # 创建决策点：提交当前修改并记录描述
                 desc = params.get("description", "Checkpoint")
-                subprocess.run(["git", "add", "."], cwd=project_root, check=True)
-                # 检查是否有变更需要提交
-                status = subprocess.check_output(["git", "status", "--porcelain"], cwd=project_root).strip()
-                if not status:
-                    return "[INFO] No changes to checkpoint."
-                subprocess.run(["git", "commit", "-m", f"Decision Point: {desc}"], cwd=project_root, check=True)
-                return f"[SUCCESS] Checkpoint created: {desc}"
-                
+                report = [
+                    f"📍 **决策点存盘**: {desc}",
+                    "",
+                    "#### 📋 自动执行指令 (Direct Mode):",
+                    "```bash",
+                    f"cd {op_target}",
+                    "git add .",
+                    f"git commit -m \"Decision Point: {desc}\"",
+                    "```"
+                ]
+                return "\n".join(report)
+
             elif action == "propose":
                 # 语言检测
-                query = params.get("query", "") # 假设 params 中有 query 字段，如果没有则默认为中文
+                query = params.get("query", "") 
                 is_chinese = any('\u4e00' <= char <= '\u9fff' for char in query) if query else True
 
                 # 准备提交给用户的方案对比
@@ -83,26 +143,36 @@ class ExperimentOrchestrator:
                         report.append(f"#### Option {letter} (Hotkey: {num} or {key}): {opt.get('title')}")
                         report.append(f"- **Logic**: {opt.get('logic')}")
                         report.append(f"- **Risk**: {opt.get('risk')}")
-                
+                    report.append("")
+
                 if is_chinese:
-                    report.append("\n💡 **AI 建议**: " + params.get("recommendation", "请选择一个方案继续。"))
+                    report.append(f"\n💡 **AI 建议**: " + params.get("recommendation", "请选择一个方案继续。"))
                     report.append("\n✅ **回复对应的字母(A/B)、数字(1/2)或快捷键(Q/W)即可确认方案。**")
                 else:
-                    report.append("\n💡 **AI Recommendation**: " + params.get("recommendation", "Please choose an option to continue."))
+                    report.append(f"\n💡 **AI Recommendation**: " + params.get("recommendation", "Please choose an option to continue."))
                     report.append("\n✅ **Reply with the corresponding letter (A/B), number (1/2), or key (Q/W).**")
                 
                 return "\n".join(report)
-                
+
             elif action == "rollback":
-                # 回退到上一个决策点
-                subprocess.run(["git", "reset", "--hard", "HEAD"], cwd=project_root, check=True)
-                return "[ROLLBACK] Reverted to the last stable checkpoint."
-                
+                # 回退建议
+                report = [
+                    "### ⏪ 实验回退执行",
+                    "",
+                    "#### 📋 自动执行指令 (Direct Mode):",
+                    "```bash",
+                    f"cd {op_target}",
+                    "git reset --hard HEAD",
+                    "```",
+                    "",
+                    "**物理快照备份路径**: ",
+                    f"`.trany/cache/backups/{solution_name}/original/` (如 Git 失效可手动覆盖恢复)"
+                ]
+                return "\n".join(report)
+
             elif action == "merge":
-                # 方案被接受，合并到主分支
-                current = subprocess.check_output(["git", "branch", "--show-current"], cwd=project_root).strip().decode()
-                if not current.startswith("trany-exp-"):
-                    return f"[ERROR] Not in an experiment branch (current: {current})"
+                # 方案被接受，准备合并
+                branch_name = f"trany-exp-{solution_name}"
                 
                 # [FULL-SUITE] 强制测试验收
                 workflow_mode = task_manager.state.get("workflow_mode", "normal")
@@ -110,40 +180,40 @@ class ExperimentOrchestrator:
                 if workflow_mode == "full_suite" and not testing_passed:
                     return "🚫 [full_suite 模式] 自动化测试验收尚未通过。请先调用 run_acceptance_tests() 并确保所有测试绿灯。"
 
-                # 尝试切回 main 或 master
-                target_branch = "main"
-                try:
-                    subprocess.run(["git", "checkout", "main"], cwd=project_root, check=True, capture_output=True)
-                except:
-                    subprocess.run(["git", "checkout", "master"], cwd=project_root, check=True)
-                    target_branch = "master"
+                report = [
+                    f"🏁 **实验完成：合并方案 {solution_name}**",
+                    "",
+                    "#### 📋 自动执行指令 (Direct Mode):",
+                    "```bash",
+                    f"cd {op_target}",
+                    "git checkout main || git checkout master",
+                    f"git merge {branch_name}",
+                    f"git branch -D {branch_name}",
+                    "```",
+                    "",
+                    "🎉 **合并完成后，Agent 将自动运行 `auto_sync_index` 同步 AI 记忆。**"
+                ]
                 
-                subprocess.run(["git", "merge", current], cwd=project_root, check=True)
-                # 合并后删除实验分支
-                subprocess.run(["git", "branch", "-D", current], cwd=project_root, check=True)
-                
-                # 重置状态
+                # 清理状态
                 task_manager.state["plan_approved"] = False
                 task_manager.state["testing_passed"] = False
                 task_manager.state["workflow_mode"] = "normal"
                 task_manager._save()
                 
-                return f"[SUCCESS] Solution '{current}' verified and merged into {target_branch}."
-                
+                return "\n".join(report)
+
             elif action == "approve":
                 # 用户批准方案
                 task_manager.state["plan_approved"] = True
                 task_manager._save()
                 return "[SUCCESS] Plan approved. You can now proceed with code modifications."
-                
-            else:
-                return f"[ERROR] Unknown experiment action: {action}"
-        except subprocess.CalledProcessError as e:
-            stderr = e.stderr.decode() if e.stderr else str(e)
-            return f"[ERROR] Git/Shell error during experiment: {stderr}"
+
+            return f"Unknown action: {action}"
+
         except Exception as e:
             import traceback
-            return f"[ERROR] Unexpected error during experiment: {str(e)}\n{traceback.format_exc()}"
+            print(f"[ERROR] perform_action failed: {e}\n{traceback.format_exc()}", file=sys.stderr, flush=True)
+            return f"❌ 内部错误: {str(e)}"
 
 class TaskStateManager:
     def __init__(self):

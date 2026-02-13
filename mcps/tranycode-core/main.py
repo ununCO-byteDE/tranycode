@@ -23,7 +23,7 @@ if __name__ == "__main__":
     os.environ.setdefault("PYTHONUTF8", "1")
     
     # 打印启动信息到 stderr（不影响 MCP 通信）
-    print(f"[START] tranycode-core MCP 服务器已启动", file=sys.stderr)
+    print(f"[START] tranycode-core MCP 服务器已启动 (RELOADED)", file=sys.stderr)
     print(f"[DIR] 工作目录: {Path('.').resolve()}", file=sys.stderr)
     print(f"[INFO] MCP 工具已加载", file=sys.stderr)
     

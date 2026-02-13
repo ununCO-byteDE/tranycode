@@ -112,7 +112,7 @@ def clear_session(session_id: str) -> str:
     return task_manager.clear_session(session_id)
 
 @mcp.tool()
-def manage_experiment(action: str, params: Optional[Dict[str, Any]] = None) -> str:
+async def manage_experiment(action: str, params: Optional[Dict[str, Any]] = None) -> str:
     """
     [EXPERIMENT] 自主实验管理工具。支持开启实验、创建决策点、提交方案对比、回退、合并及批准。
     Args:
@@ -123,10 +123,11 @@ def manage_experiment(action: str, params: Optional[Dict[str, Any]] = None) -> s
             - propose: { "options": [{"title": "...", "logic": "...", "risk": "..."}], "recommendation": "..." }
             - approve: {} # 批准当前方案，允许后续代码改动
     """
+    _reload_components()
     if action == "start" and params:
         task_manager.set_experiment(params)
     
-    return ExperimentOrchestrator.perform_action(PROJECT_ROOT, action, params)
+    return await ExperimentOrchestrator.perform_action(PROJECT_ROOT, action, params)
 
 # ============== 2. 核心工作流与检索 (Core Workflow & Retrieval) ==============
 
@@ -149,14 +150,17 @@ def _reload_components():
     """统一重载组件逻辑"""
     print("[DEBUG] Reloading MCP components...", file=sys.stderr)
     import importlib
-    from modules import advanced, basic, formatter, verifiers
+    from modules import advanced, basic, formatter, verifiers, state
     # 先重载基础依赖
     importlib.reload(verifiers)
     importlib.reload(basic)
     importlib.reload(advanced)
     importlib.reload(formatter)
+    importlib.reload(state)
     
-    global orchestrator, basic_features, retrieval, slicer, recommender, ReportFormatter
+    global orchestrator, basic_features, retrieval, slicer, recommender, ReportFormatter, ExperimentOrchestrator
+    
+    ExperimentOrchestrator = state.ExperimentOrchestrator
     
     importlib.reload(formatter)
     
