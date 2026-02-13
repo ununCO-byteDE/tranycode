@@ -79,23 +79,44 @@ class ExperimentOrchestrator:
 
         # 始终默认开启直联模式 (在沙箱环境下，这意味着由 Agent 自动执行终端命令)
         direct_mode = params.get("direct_mode", True) 
+
+        # [LOGGING] 记录操作日志
+        print(f"[STATE-INFO] Performing action: {action} on {op_target.name} (Direct: {direct_mode})", file=sys.stderr, flush=True)
+
+        # [GUARD] 安全校验：直联模式下禁止删除关键系统目录（如 .git）
+        if direct_mode:
+            for f in affected_files:
+                if ".git" in f.replace("\\", "/").split("/"):
+                    return "🚫 [SECURITY-GUARD] 直联模式禁止对 .git 目录进行操作。请手动处理此类核心变更。"
         
         try:
             if action == "start":
-                # 1. 首先执行物理备份 (同步执行，确保安全)
-                backed_up_files = ExperimentOrchestrator._create_physical_snapshot(project_root, solution_name, affected_files)
                 branch_name = f"trany-exp-{solution_name}"
                 
-                # [PROTOCOL] 在沙箱环境下，服务不直接执行 Git，而是将命令交由工作区（Agent 终端）执行
+                # [DIRECT MODE] 直联模式下，信任 Git 自身的版本控制，不再额外进行物理文件备份
+                if direct_mode:
+                    report = [
+                        f"🚀 **实验启动准备就绪 (直联模式)**: `{solution_name}`",
+                        f"- **操作目标仓库**: `{op_target.name}`",
+                        "- **备份策略**: 已启用 Direct Mode，由 Git 管理版本，跳过物理快照。",
+                        "",
+                        "#### 📋 自动执行指令:",
+                        "```bash",
+                        f"cd {op_target}",
+                        f"git checkout {branch_name} || git checkout -b {branch_name}",
+                        "```"
+                    ]
+                    return "\n".join(report)
+
+                # 非直联模式依然保留物理备份作为安全兜底
+                backed_up_files = ExperimentOrchestrator._create_physical_snapshot(project_root, solution_name, affected_files)
                 report = [
-                    f"🚀 **实验启动准备就绪**: `{solution_name}`",
-                    f"- **操作目标仓库**: `{op_target.name}`",
+                    f"🧪 **实验启动 (普通模式)**: `{solution_name}`",
                     f"- **物理快照已就绪**: `.trany/cache/backups/{solution_name}/original/`",
                     "",
-                    "#### 📋 自动执行指令 (Direct Mode):",
+                    "#### 📋 待执行指令:",
                     "```bash",
-                    f"cd {op_target}",
-                    f"git checkout {branch_name} || git checkout -b {branch_name}",
+                    f"cd {op_target} && git checkout -b {branch_name}",
                     "```"
                 ]
                 return "\n".join(report)
@@ -180,6 +201,13 @@ class ExperimentOrchestrator:
                 if workflow_mode == "full_suite" and not testing_passed:
                     return "🚫 [full_suite 模式] 自动化测试验收尚未通过。请先调用 run_acceptance_tests() 并确保所有测试绿灯。"
 
+                # [CLEANUP] 实验结束，如果是普通模式产生的物理快照，则在此处标记删除
+                cleanup_cmd = ""
+                backup_dir = project_root / ".trany" / "cache" / "backups" / solution_name
+                if backup_dir.exists():
+                    # 在 Windows 下删除目录的指令，确保不包含 .git
+                    cleanup_cmd = f" && rm -rf {backup_dir}"
+
                 report = [
                     f"🏁 **实验完成：合并方案 {solution_name}**",
                     "",
@@ -188,7 +216,7 @@ class ExperimentOrchestrator:
                     f"cd {op_target}",
                     "git checkout main || git checkout master",
                     f"git merge {branch_name}",
-                    f"git branch -D {branch_name}",
+                    f"git branch -D {branch_name}{cleanup_cmd}",
                     "```",
                     "",
                     "🎉 **合并完成后，Agent 将自动运行 `auto_sync_index` 同步 AI 记忆。**"
