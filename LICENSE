@@ -1,0 +1,89 @@
+木兰宽松许可证, 第2版
+
+2020年1月 http://license.coscl.org.cn/MulanPSL2
+
+您对“软件”的复制、使用、修改及分发受本许可证遵循的以下条款限制：
+
+1. 定义
+
+“软件”：指本许可证下的源码形式及二进制形式的作品。
+
+“贡献者”：指通过本许可证授权从其权利中向您提供“软件”的自然人或法人。
+
+“您”：指通过本许可证行使权利的自然人或法人。
+
+2. 授予权利
+
+2.1 著作权授权
+
+每个“贡献者”根据本许可证授予您永久性的、全球性的、免费的、非独占的、不可撤销的著作权许可，您可以复制、使用、修改、分发其“软件”，无论修改与否。
+
+2.2 专利授权
+
+每个“贡献者”根据本许可证授予您永久性的、全球性的、免费的、非独占的、不可撤销的专利许可（仅限于“贡献者”现在或以后拥有或控制的专利权利，且该专利权利是其单独提供的“软件”或该“软件”与其贡献的作品结合时必须涉及的），您可以制造、委托制造、使用、许诺销售、销售、进口其“软件”或以其他方式转让其“软件”。
+
+3. 限制条件
+
+3.1 保留权利声明
+
+您在分发“软件”时，必须保留“软件”中的著作权、专利、商标及免责声明。
+
+3.2 专利反制
+
+如果您直接或间接对任何人提起专利诉讼，指控“软件”或其中包含的贡献构成专利侵权，则本许可证授予您的专利许可自您提起诉讼之日起终止。
+
+3.3 无商标授权
+
+本许可证不授予您使用“贡献者”的名称、商标或服务的权利，除非分发“软件”时必须使用。
+
+4. 免责声明与责任限制
+
+“软件”按“原样”提供，不包含任何形式的明示或暗示的保证。在任何情况下，“贡献者”不对因使用“软件”而产生的任何直接、间接、特别、附带或后果性损害承担责任。
+
+条款结束
+
+---
+
+Mulan Permissive Software License，Version 2 (Mulan PSL v2)
+
+January 2020 http://license.coscl.org.cn/MulanPSL2
+
+Your reproduction, use, modification and distribution of the Software are subject to the terms and conditions of this License:
+
+1. Definitions
+
+"Software" means the works in source code or binary form made available under this License.
+
+"Contributor" means the natural person or legal entity that provides the Software under this License from its rights.
+
+"You" means the natural person or legal entity exercising rights under this License.
+
+2. Grant of Rights
+
+2.1 Copyright Grant
+
+Each Contributor hereby grants to You a perpetual, worldwide, royalty-free, non-exclusive, irrevocable copyright license to reproduce, use, modify, or distribute its Software, with or without modification.
+
+2.2 Patent Grant
+
+Each Contributor hereby grants to You a perpetual, worldwide, royalty-free, non-exclusive, irrevocable patent license (only for the patent rights now or hereafter owned or controlled by the Contributor and necessarily involved in the Software provided by the Contributor alone or in combination with its contribution) to make, have made, use, offer for sale, sell, import or otherwise transfer its Software.
+
+3. Limitations
+
+3.1 Maintenance of Declarations
+
+You shall maintain the declarations of copyright, patent, trademark and disclaimer contained in the Software during distribution.
+
+3.2 Patent Retaliation
+
+If You institute patent litigation against any entity (including a cross-claim or counterclaim in a lawsuit) alleging that the Software or a contribution incorporated within the Software constitutes direct or contributory patent infringement, then any patent licenses granted to You under this License for that Software shall terminate as of the date such litigation is filed.
+
+3.3 No Trademark Grant
+
+This License does not grant any rights to use the name, trademark or service mark of the Contributor, except as required by the distribution of the Software.
+
+4. Disclaimer and Limitation of Liability
+
+The Software is provided on an "AS IS" basis, without warranties of any kind, either express or implied. In no event shall any Contributor be liable for any direct, indirect, special, incidental, or consequential damages arising out of the use of the Software.
+
+End of Terms

@@ -77,4 +77,11 @@ TranyCode 具备持久化摘要与任务追踪能力。即便开启新对话，�
 **Happy Coding, Indie Soul!** 🚀🎮
 
 ---
+
+## 📄 开源协议
+
+本项目采用 **[木兰宽松许可证, 第2版 (MulanPSL-2.0)](https://license.coscl.org.cn/MulanPSL2)**。您可以自由地复制、使用、修改及分发本项目，无论是源码形式还是二进制形式，只需保留版权声明即可。
+
+---
+
 *Author: 柚琅（Trae 和 Gemini、DeepSeek）*
