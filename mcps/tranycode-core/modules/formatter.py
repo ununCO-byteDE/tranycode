@@ -339,7 +339,7 @@ class ReportFormatter:
     @staticmethod
     def format_omniscient_report(res: Dict) -> str:
         """格式化全景上帝视角报告"""
-        print(f"[DEBUG] Formatting omniscient report for {res.get('session_id')}", file=sys.stderr)
+        # print(f"[DEBUG] Formatting omniscient report for {res.get('session_id')}", file=sys.stderr)
         if "error" in res:
             return res["error"]
             
@@ -364,9 +364,16 @@ class ReportFormatter:
             output.append(f"#### 📖 分页导航")
             current_page = res.get('current_page', 0)
             total_items = res.get('total_items', 0)
-            total_pages = (total_items - 1) // 30 + 1 if total_items > 0 else 1
+            
+            # 计算总页数
+            # 注意：这里的 30 应该与 PaginationManager.default_page_size 保持一致
+            # 为了严谨，如果 res 中能带回 page_size 最好，目前先硬编码
+            page_size = 30 
+            total_pages = (total_items - 1) // page_size + 1 if total_items > 0 else 1
             
             output.append(f"- 当前显示: 第 {current_page + 1} / {total_pages} 页")
+            # 新增页码详细说明
+            output.append(f"- 总条目数: {total_items}")
             output.append(f"- 查看下一页: `expand_panorama(session_id='{res.get('session_id', 'unknown')}', page={current_page + 1})`")
             output.append(f"- 💡 提示: 全景报告包含 API 定义、信号拓扑与场景挂载分析。")
             
@@ -488,7 +495,7 @@ class ReportFormatter:
 
     @staticmethod
     def format_test_results(resp: Dict[str, Any]) -> str:
-        """格式化 Godot 测试结果"""
+        """格式化 Godot/Python 测试结果"""
         status = resp.get("status", "unknown")
         icon = "✅" if status == "success" else "❌"
         
@@ -499,6 +506,10 @@ class ReportFormatter:
             ""
         ]
         
+        # 如果有摘要信息，显示在状态下方
+        if "summary" in resp:
+            output.append(f"> 📊 **执行摘要**: {resp['summary']}\n")
+
         tests = resp.get("tests", [])
         if tests:
             output.append("| 测试用例 | 结果 | 错误信息 |")
@@ -506,12 +517,19 @@ class ReportFormatter:
             for test in tests:
                 t_status = "OK" if test.get("success") else "FAIL"
                 t_icon = "🟢" if test.get("success") else "🔴"
-                output.append(f"| {test.get('name')} | {t_icon} {t_status} | {test.get('message', '')} |")
+                # 对错误信息进行简单的换行处理，避免表格过宽
+                msg = test.get('message', '').replace('\n', '<br>')
+                output.append(f"| {test.get('name')} | {t_icon} {t_status} | {msg} |")
         else:
-            output.append("> ⚠️ 未发现测试用例执行记录。")
+            output.append("> ⚠️ 未发现详细的测试用例执行记录。")
             
-        if "summary" in resp:
-            output.append(f"\n**摘要**: {resp['summary']}")
+        # 如果是 CLI 运行且失败了，可能需要展示一部分原始输出以便调试
+        if status != "success" and "raw_output" in resp:
+            raw = resp["raw_output"]
+            if len(raw) > 1000:
+                raw = "..." + raw[-1000:]
+            output.append(f"\n#### 📄 原始输出片段 (用于诊断)")
+            output.append(f"```text\n{raw}\n```")
             
         return "\n".join(output)
 

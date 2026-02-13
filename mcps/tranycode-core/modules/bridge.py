@@ -48,6 +48,8 @@ class GodotLiveBridge:
         """[LIVE] 触发 Godot 内部测试验收"""
         return GodotLiveBridge.send_command({
             "command": "run_test",
-            "test_suite": test_suite,
-            "test_file": test_file
+            "data": {
+                "test_suite": test_suite,
+                "test_file": test_file
+            }
         })

@@ -110,6 +110,8 @@ class GraphCache:
         self.db_path = db_path
         self._init_db()
         self._write_lock = threading.RLock()
+        # 启动时执行一次清理，确保过期数据和冗余数据被移除
+        self.clear_expired_sessions()
         
     def _init_db(self):
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -241,6 +243,17 @@ class GraphCache:
                     )
                 """)
                 cursor.execute("CREATE INDEX IF NOT EXISTS idx_session_cache_expiry ON session_cache(expires_at)")
+                
+                # 10. 分页缓存表 (持久化存储，解决重载失效)
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS pagination_cache (
+                        result_id TEXT PRIMARY KEY,
+                        header TEXT,
+                        lines_json TEXT NOT NULL,
+                        timestamp REAL NOT NULL
+                    )
+                """)
+                cursor.execute("CREATE INDEX IF NOT EXISTS idx_pagination_timestamp ON pagination_cache(timestamp)")
                 
                 # --- 迁移逻辑：确保 line_count 字段存在 ---
                 # 检查 quick_results 表
@@ -518,17 +531,67 @@ class GraphCache:
             pass
         return None
 
-    def clear_expired_sessions(self):
-        """清理所有已过期的会话缓存"""
+    def clear_expired_sessions(self, max_pagination_items: int = 500):
+        """清理所有已过期的会话缓存，并强制执行分页缓存数量上限"""
         now = time.time()
         with self._write_lock:
             try:
                 with sqlite3.connect(str(self.db_path), timeout=10) as conn:
                     cursor = conn.cursor()
+                    # 1. 清理过期的常规会话 (TTL: 1h)
                     cursor.execute("DELETE FROM session_cache WHERE expires_at < ?", (now,))
+                    
+                    # 2. 清理超过 24 小时的分页缓存 (TTL: 24h)
+                    cursor.execute("DELETE FROM pagination_cache WHERE timestamp < ?", (now - 86400,))
+                    
+                    # 3. 强制限制分页缓存总量 (LRU 策略)
+                    cursor.execute("""
+                        DELETE FROM pagination_cache 
+                        WHERE result_id IN (
+                            SELECT result_id FROM pagination_cache 
+                            ORDER BY timestamp DESC 
+                            LIMIT -1 OFFSET ?
+                        )
+                    """, (max_pagination_items,))
+                    
                     conn.commit()
             except sqlite3.Error:
                 pass
+
+    # --- 新增：分页持久化管理 ---
+
+    def set_pagination_cache(self, result_id: str, header: str, lines: List[str]):
+        """持久化分页结果到数据库"""
+        if not result_id: return
+        with self._write_lock:
+            try:
+                with sqlite3.connect(str(self.db_path), timeout=10) as conn:
+                    cursor = conn.cursor()
+                    cursor.execute("""
+                        INSERT OR REPLACE INTO pagination_cache (result_id, header, lines_json, timestamp)
+                        VALUES (?, ?, ?, ?)
+                    """, (result_id, header, json.dumps(lines, ensure_ascii=False), time.time()))
+                    conn.commit()
+            except sqlite3.Error as e:
+                print(f"[ERROR] Failed to set pagination cache: {e}", file=sys.stderr)
+
+    def get_pagination_cache(self, result_id: str) -> Optional[Dict[str, Any]]:
+        """从数据库读取分页结果"""
+        if not result_id: return None
+        try:
+            with sqlite3.connect(str(self.db_path), timeout=10) as conn:
+                cursor = conn.cursor()
+                cursor.execute("SELECT header, lines_json, timestamp FROM pagination_cache WHERE result_id = ?", (result_id,))
+                row = cursor.fetchone()
+                if row:
+                    return {
+                        "header": row[0],
+                        "lines": json.loads(row[1]),
+                        "timestamp": row[2]
+                    }
+        except sqlite3.Error:
+            pass
+        return None
 
     def get_summaries(self, limit: int = 50) -> List[Dict]:
         """获取历史摘要记录"""

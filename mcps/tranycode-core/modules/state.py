@@ -486,38 +486,62 @@ class TaskStateManager:
         return "\n".join(summary)
 
 class PaginationManager:
-    """[PAGINATION] 处理大型结果的分页与缓存"""
-    def __init__(self):
-        self._cache = {}
+    """[PAGINATION] 处理大型结果的分页与持久化缓存"""
+    def __init__(self, db: Optional[GraphCache] = None):
+        self.db = db
+        self._memory_cache = {}  # 兜底内存缓存
         self._lock = threading.RLock()
         self.max_cache_size = 50
         self.default_page_size = 30
 
     def register_result(self, result_id: str, full_content: List[str], header: str = "") -> Dict[str, Any]:
-        """将完整结果注册到缓存，并返回第一页"""
+        """将完整结果注册到缓存（优先持久化），并返回第一页"""
+        print(f"[DEBUG] Registering result: {result_id}, db exists: {self.db is not None}", file=sys.stderr)
         with self._lock:
-            # 清理旧缓存
-            if len(self._cache) >= self.max_cache_size:
-                # 简单删除最早的一个
-                first_key = next(iter(self._cache))
-                del self._cache[first_key]
-            
-            self._cache[result_id] = {
-                "header": header,
-                "lines": full_content,
-                "timestamp": time.time()
-            }
+            if self.db and hasattr(self.db, 'set_pagination_cache'):
+                # 存入数据库专用表，持久化存储
+                print(f"[DEBUG] Saving to dedicated pagination DB: {result_id}", file=sys.stderr)
+                self.db.set_pagination_cache(result_id, header, full_content)
+            else:
+                # 内存缓存清理逻辑
+                print(f"[DEBUG] Saving to memory: {result_id}", file=sys.stderr)
+                data = {
+                    "header": header,
+                    "lines": full_content,
+                    "timestamp": time.time()
+                }
+                if len(self._memory_cache) >= self.max_cache_size:
+                    first_key = next(iter(self._memory_cache))
+                    del self._memory_cache[first_key]
+                self._memory_cache[result_id] = data
             
             return self.get_page(result_id, 0)
 
     def get_page(self, result_id: str, page_index: int, page_size: int = None) -> Dict[str, Any]:
         """获取指定页码的内容"""
         size = page_size or self.default_page_size
+        print(f"[DEBUG] Getting page: {result_id}, index: {page_index}, db exists: {self.db is not None}", file=sys.stderr)
         with self._lock:
-            if result_id not in self._cache:
+            data = None
+            if self.db and hasattr(self.db, 'get_pagination_cache'):
+                data = self.db.get_pagination_cache(result_id)
+                if data:
+                    print(f"[DEBUG] Dedicated DB data found: {result_id}", file=sys.stderr)
+            
+            # 兼容旧的 session_cache (如果新表没找到)
+            if not data and self.db and hasattr(self.db, 'get_session_cache'):
+                data = self.db.get_session_cache(result_id, "pagination_data")
+                if data:
+                    print(f"[DEBUG] Fallback session cache data found: {result_id}", file=sys.stderr)
+            
+            if not data:
+                data = self._memory_cache.get(result_id)
+                if data:
+                    print(f"[DEBUG] Memory data found: {result_id}", file=sys.stderr)
+                
+            if not data:
                 return {"error": "结果已过期或不存在，请重新查询。"}
             
-            data = self._cache[result_id]
             lines = data["lines"]
             total = len(lines)
             
@@ -538,4 +562,4 @@ class PaginationManager:
             }
 
 task_manager = TaskStateManager()
-pagination_manager = PaginationManager()
+pagination_manager = PaginationManager(db=task_manager.db)

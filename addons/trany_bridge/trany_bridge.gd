@@ -21,10 +21,10 @@ class TranyDebugger extends EditorDebuggerPlugin:
 	func _on_session_started(session: EditorDebuggerSession) -> void:
 		session.add_session_tab(Control.new()) # 占位
 		
-	func _on_session_stopped(_session: EditorDebuggerSession) -> void:
+	func _on_session_stopped(session: EditorDebuggerSession) -> void:
 		pass
 
-	func _capture(message: String, data: Array, _session_id: int) -> bool:
+	func _capture(message: String, data: Array, session_id: int) -> bool:
 		# 捕获错误和警告
 		if message == "debug:error" or message == "debug:warning":
 			var err_data = {
@@ -78,7 +78,7 @@ func _handle_command(json_str: String) -> String:
 	
 	var data = json.data
 	var cmd = data.get("command", "")
-	var root = EditorInterface.get_edited_scene_root()
+	var root = get_editor_interface().get_edited_scene_root()
 	
 	match cmd:
 		"ping":
@@ -98,7 +98,7 @@ func _handle_command(json_str: String) -> String:
 			return JSON.stringify(_serialize_node(root))
 			
 		"get_selected_nodes":
-			var selection = EditorInterface.get_selection().get_selected_nodes()
+			var selection = get_editor_interface().get_selection().get_selected_nodes()
 			var names = []
 			for n in selection: names.append(n.name)
 			return JSON.stringify({"selected": names})
@@ -107,8 +107,8 @@ func _handle_command(json_str: String) -> String:
 			var path = data.get("path", "")
 			var node = root.get_node_or_null(path) if root else null
 			if node:
-				EditorInterface.get_selection().clear()
-				EditorInterface.get_selection().add_node(node)
+				get_editor_interface().get_selection().clear()
+				get_editor_interface().get_selection().add_node(node)
 				get_editor_interface().inspect_node(node)
 				_flash_node(node) # 选中时自动闪烁
 				return JSON.stringify({"status": "selected", "node": node.name})
@@ -172,7 +172,7 @@ func _handle_command(json_str: String) -> String:
 			return JSON.stringify({"error": "Parent not found"})
 
 		"get_screenshot":
-			var viewport = EditorInterface.get_editor_viewport_2d()
+			var viewport = get_editor_interface().get_editor_viewport_2d()
 			if not viewport: return JSON.stringify({"error": "Viewport not found"})
 			
 			var img = viewport.get_texture().get_image()
@@ -245,6 +245,23 @@ func _handle_command(json_str: String) -> String:
 			error_buffer.clear()
 			return JSON.stringify({"status": "cleared"})
 
+		"run_test":
+			var test_suite = data.get("test_suite", "all")
+			var test_file = data.get("test_file", "")
+			
+			# 如果 GUT 已经作为单例或节点存在，尝试直接调用
+			# 这里实现一个简单的逻辑：如果项目里有 GUT，尝试执行它
+			var gut = get_tree().root.find_child("Gut", true, false)
+			if gut:
+				# 如果找到了 GUT 节点，触发它的测试
+				if test_file:
+					gut.add_script(test_file)
+				gut.test_scripts()
+				return JSON.stringify({"status": "triggered", "msg": "GUT test triggered in editor."})
+			
+			# 如果没有找到活动节点，则返回错误，让 Python 端回退到 CLI 模式
+			return JSON.stringify({"error": "GUT node not found in scene tree. Please ensure GUT is running or use CLI mode."})
+
 		"audit_ui_containers":
 			if not root: return JSON.stringify({"error": "No scene open"})
 			return JSON.stringify({"issues": _audit_ui_usage(root)})
@@ -292,7 +309,7 @@ func _collect_ui_rects(node: Node) -> Array:
 	return rects
 
 func root_path(node: Node) -> String:
-	var root = EditorInterface.get_edited_scene_root()
+	var root = get_editor_interface().get_edited_scene_root()
 	if not root: return str(node.get_path())
 	return str(root.get_path_to(node))
 
