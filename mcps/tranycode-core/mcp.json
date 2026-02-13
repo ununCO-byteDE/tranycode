@@ -1,0 +1,399 @@
+{
+  "name": "tranycode-core",
+  "version": "0.1.0",
+  "entrypoint": "./main.py",
+  "runtime": {
+    "type": "python",
+    "apiVersion": "v1"
+  },
+  "capabilities": {
+    "tools": [
+      {
+        "name": "set_performance_mode",
+        "description": "[Config] 设置系统运行模式。\nArgs:\n    mode: 运行模式 ('basic', 'balanced', 'flight')\nExample:\n    set_performance_mode(mode=\"balanced\")",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        }
+      },
+      {
+        "name": "init_task",
+        "description": "[State] 初始化一个新开发任务并制定步骤计划。\nArgs:\n    objective: 任务目标\n    plan: 详细步骤列表 (List[str])\n    mode: 工作流模式:\n        - 'normal': 正常模式，随意调用工具 (默认)\n        - 'plan_first': 方案先行，必须先 approve 方案才能修改代码 (用于新功能)\n        - 'experiment': 实验模式，在隔离分支迭代 (用于重构/修复)\n        - 'full_suite': 综合模式，plan + 实验 + 自动化测试验收\nExample:\n    init_task(objective=\"实现双段跳\", plan=[\"改脚本\", \"验证\"], mode=\"plan_first\")",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "objective": {
+              "type": "string"
+            },
+            "plan": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "mode": {
+              "type": "string",
+              "default": "normal"
+            }
+          },
+          "required": [
+            "objective",
+            "plan"
+          ]
+        }
+      },
+      {
+        "name": "update_task",
+        "description": "[State] 更新当前任务特定步骤的状态。\nArgs:\n    step_index: 步骤索引 (支持 -1 更新最后一步)\n    status: 状态 ('pending', 'in_progress', 'done', 'failed')\n    note: 备注\nExample:\n    update_task(step_index=0, status=\"done\", note=\"基础框架已搭好\")",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "step_index": {
+              "type": "integer"
+            },
+            "status": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          "required": [
+            "step_index",
+            "status"
+          ]
+        }
+      },
+      {
+        "name": "get_task_state",
+        "description": "[State] 查看任务进度快照及历史反馈信息。",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "check_backtrack",
+        "description": "[THINK] 检查是否建议回溯之前的会话记忆。\n当您开始一个新对话或新任务时，调用此工具检查是否有相关的历史任务可以接续。",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "current_query": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "current_query"
+          ]
+        }
+      },
+      {
+        "name": "record_summary",
+        "description": "[MEMORY] 记录项目关键决策、功能实现或大 Bug 修复后的结构化摘要。\n建议在完成重要功能或结束会话前调用，用一句话概括关键变更。\nArgs:\n    summary: 结构化摘要（建议由 AI 加工成最易理解的一句话）\n    context_data: 可选的上下文数据。支持 session_id 和 end_session (bool) 标志。",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            },
+            "context_data": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "summary"
+          ]
+        }
+      },
+      {
+        "name": "clear_session",
+        "description": "[MEMORY] 手动结束会话并清理缓存。\n当用户明确表示要开始新话题或结束当前会话时调用。\nArgs:\n    session_id: 要清理的会话 ID",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "session_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "session_id"
+          ]
+        }
+      },
+      {
+        "name": "manage_experiment",
+        "description": "[EXPERIMENT] 自主实验管理工具。支持开启实验、创建决策点、提交方案对比、回退、合并及批准。\nArgs:\n    action: 动作 ('start', 'checkpoint', 'propose', 'rollback', 'merge', 'approve')\n    params: 参数字典。\n        - start: { \"solution_name\": \"...\", \"affected_files\": [\"...\"] }\n        - checkpoint: { \"description\": \"...\" }\n        - propose: { \"options\": [{\"title\": \"...\", \"logic\": \"...\", \"risk\": \"...\"}], \"recommendation\": \"...\" }\n        - approve: {} # 批准当前方案，允许后续代码改动",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "start",
+                "checkpoint",
+                "propose",
+                "rollback",
+                "merge",
+                "approve"
+              ]
+            },
+            "params": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "action"
+          ]
+        }
+      },
+      {
+        "name": "workflow_analyze",
+        "description": "[ULTRA-ORCHESTRATOR] 全能代码 analysis 工作流。",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string"
+            },
+            "file_context": {
+              "type": "string"
+            },
+            "session_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      },
+      {
+        "name": "diagnose_code",
+        "description": "[DEBUG] 深度代码诊断工具。\n强制触发调试流：推荐嫌疑人、影子编译校验、路径合法性审计。\nArgs:\n    query: 描述报错信息或问题现象\n    file_context: 相关的代码文件路径\n    session_id: 可选的会话 ID",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string"
+            },
+            "file_context": {
+              "type": "string"
+            },
+            "session_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      },
+      {
+        "name": "explore_architecture",
+        "description": "[ARCH] 深度架构探索工具。\n强制触发架构流：生成 Mermaid 类图、审计组件复杂度、分析模块依赖。\nArgs:\n    topic: 模块名、类名或文件名 (如 \"EventBus\" 或 \"common/eventbus/EventBus.gd\")\n    session_id: 可选的会话 ID",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "topic": {
+              "type": "string"
+            },
+            "session_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "topic"
+          ]
+        }
+      },
+      {
+        "name": "search_implementation",
+        "description": "[IMPL] 代码实现辅助工具。\n强制触发实现流：搜索项目内相似范例、分析所需依赖、提供实现指导。\nArgs:\n    query: 描述你想实现的功能\n    session_id: 可选的会话 ID",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string"
+            },
+            "session_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      },
+      {
+        "name": "code_search",
+        "description": "[SEARCH] 上下文代码搜索。\n不仅定位代码位置，还提供智能代码切片与关联调用链，适合理解代码逻辑。\nArgs:\n    query: 搜索关键词或自然语言描述\n    file_context: 可选，当前关注的文件路径\n    session_id: 可选的会话 ID",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string"
+            },
+            "file_context": {
+              "type": "string"
+            },
+            "session_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      },
+      {
+        "name": "get_runtime_diagnostics",
+        "description": "[LIVE] 获取并分析 Godot 控制台当前的运行时错误。\nArgs:\n    clear: 是否在获取后清空错误缓存",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "clear": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        }
+      },
+      {
+        "name": "trace_chain",
+        "description": "[TRACE] 追踪实体的链式关系（调用链、继承链、依赖链）。\n可以向上追溯（谁用了我）或向下追踪（我用了谁）。\nArgs:\n    target_symbol: 目标符号名称 (如 \"CardEffect\" 或 \"_on_button_pressed\")\n    direction: 追踪方向 ('up', 'down', 'both')\n    depth: 追踪深度 (默认 2)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "target_symbol": {
+              "type": "string"
+            },
+            "direction": {
+              "type": "string",
+              "default": "down"
+            },
+            "depth": {
+              "type": "integer",
+              "default": 2
+            }
+          },
+          "required": [
+            "target_symbol"
+          ]
+        }
+      },
+      {
+        "name": "hybrid_search",
+        "description": "[SEARCH] 混合检索工具。\n结合向量语义与图谱结构，查找关联度最高的代码符号、文件或文档。\nArgs:\n    query: 搜索关键词或自然语言描述\n    top_k: 返回结果数量 (默认 10)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string"
+            },
+            "top_k": {
+              "type": "integer",
+              "default": 10
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      },
+      {
+        "name": "get_file_omniscient_report",
+        "description": "[ULTRA-CONTEXT] 获取文件的全景上帝视角报告。\n集成符号定义、引用关系、修改历史及架构地位。",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "file_path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file_path"
+          ]
+        }
+      },
+      {
+        "name": "expand_panorama",
+        "description": "[ULTRA-CONTEXT] 继续展开全景报告的后续内容。\nArgs:\n    session_id: 全景报告会话 ID\n    page: 页码 (从 1 开始)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "session_id": {
+              "type": "string"
+            },
+            "page": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "session_id",
+            "page"
+          ]
+        }
+      },
+      {
+        "name": "auto_sync_index",
+        "description": "[AUTO] 一键同步全项目向量索引与知识图谱，更新 AI 记忆。",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "get_live_scene_tree",
+        "description": "[LIVE] 获取当前编辑器打开场景的实时节点树快照。",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "run_acceptance_tests",
+        "description": "[LIVE] 运行自动化测试验收。\n在 'full_suite' 模式下，这是合并代码前的强制环节。\nArgs:\n    test_suite: 测试套件名称 (默认 'all')\n    test_file: 指定测试文件路径 (可选)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "test_suite": {
+              "type": "string",
+              "default": "all"
+            },
+            "test_file": {
+              "type": "string",
+              "default": ""
+            }
+          }
+        }
+      },
+      {
+        "name": "precheck_code_integrity",
+        "description": "[GUARD] 写入前的影子编译校验。\n验证语法合法性及关键依赖是否存在。",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "file_path": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file_path",
+            "content"
+          ]
+        }
+      }
+    ]
+  }
+}

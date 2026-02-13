@@ -1,0 +1,37 @@
+{
+  "performance": {
+    "_comment_mode": "运行模式: basic (基础), balanced (平衡), flight (极速)",
+    "mode": "balanced",
+    "_comment_workers": "最大工作线程数: null 表示自动按 CPU 核心数分配",
+    "max_workers": null,
+    "_comment_batch": "批处理大小: 影响索引速度与内存占用",
+    "batch_size": 64
+  },
+  "filters": {
+    "_comment_ignore": "扫描时忽略的目录名",
+    "ignore_dirs": [
+      ".git", ".trae", "__pycache__", "node_modules", ".import", 
+      "build", "dist", "venv", ".venv", ".mypy_cache", ".godot", 
+      ".idea", ".vscode", ".pytest_cache", "bin", "obj", "addons"
+    ],
+    "_comment_ext": "识别的代码文件后缀",
+    "code_extensions": [
+      ".gd", ".py", ".js", ".ts", ".cs", ".java", ".cpp", 
+      ".h", ".hpp", ".tscn", ".tres", ".go", ".rs"
+    ]
+  },
+  "vector": {
+    "_comment_model": "向量模型名称",
+    "embedding_model_name": "all-MiniLM-L6-v2",
+    "_comment_path": "本地模型存储路径",
+    "local_model_path": "D:/models/all-MiniLM-L6-v2",
+    "_comment_qdrant": "Qdrant 向量数据库地址",
+    "qdrant_url": "http://localhost:6333",
+    "_comment_coll": "向量集合名称",
+    "collection_name": "code_vector_v02",
+    "_comment_size": "向量维度 (MiniLM 默认为 384)",
+    "vector_size": 384,
+    "_comment_chunk": "最小分块大小: 过滤掉太短的代码片段",
+    "min_chunk_size": 50
+  }
+}

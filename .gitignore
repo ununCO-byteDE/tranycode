@@ -1,0 +1,14 @@
+# Python cache
+**/__pycache__/
+*.py[cod]
+*$py.class
+
+# Cache contents - ignore everything but keep the directory
+cache/graph/*
+!cache/graph/.gitkeep
+
+cache/memory/*
+!cache/memory/.gitkeep
+
+cache/vector/*
+!cache/vector/.gitkeep
